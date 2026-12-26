@@ -197,37 +197,104 @@ h2 svg {
   gap: 12px;
   margin-bottom: 24px;
 }
-.card {
-  position: relative;
-  height: 100px;
-  flex-direction: column;
-  align-items: start;
-  padding: 16px 20px;
-  gap: 4px;
-  border-radius: 14px;
+
+.measure {
   background: var(--bg);
   color: var(--ink);
-  border: 1px solid #00000008;
-  overflow: hidden;
+  border-radius: 14px;
+  padding: 6px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.measure-head,
+.parts {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.measure-head {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+.measure-head strong {
+  font-size: 14px;
+  letter-spacing: 0;
+  padding-left: 6px;
+}
+.measure-head button {
+  height: 26px;
+  width: 27px;
+  padding: 0;
+  border-radius: 7px;
+}
+.measure-head button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 3px #15382818;
+}
+.parts {
+  height: 64px;
+}
+.card {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  gap: 3px;
+  background: #ffffff60;
+  padding: 0;
 }
 .card:hover {
-  background: var(--bg);
+  background: #ffffffaa;
 }
 .card b {
-  font-size: 29px;
+  font-size: clamp(12px, 6cqw, 18px);
 }
 .card em {
-  font: 600 12px Arial;
+  font: 600 11px Arial;
   opacity: 0.8;
 }
-.card span {
-  position: absolute;
-  right: 14px;
-  top: 11px;
+.count1 .card {
+  align-items: start;
+  padding-left: 12px;
+}
+.count1 b {
+  font-size: 24px;
+}
+.count2 b {
+  font-size: 18px;
+}
+@container (max-width:235px) {
+  .count4 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .count4 .card {
+    flex-direction: row;
+    gap: 4px;
+  }
+  .count4 em {
+    font-size: 10px;
+  }
+  .count1 svg.wave {
+    display: none;
+  }
+}
+@container (max-width:155px) {
+  .measure-head {
+    font-size: 0;
+  }
+  .count4 .card {
+    flex-direction: column;
+    gap: 0;
+  }
+  .count4 em {
+    font-size: 9px;
+  }
 }
 .card svg.wave {
   position: absolute;
-  bottom: 14px;
+  bottom: 12px;
   right: 16px;
   width: 38%;
   height: 40px;
@@ -418,10 +485,7 @@ dialog select {
     grid-template-columns: 1fr 1fr;
     gap: 7px;
   }
-  .card {
-    height: 78px;
-    padding: 12px;
-  }
+
   h2 {
     font-size: 15px;
     gap: 4px;

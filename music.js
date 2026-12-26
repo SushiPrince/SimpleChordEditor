@@ -46,13 +46,35 @@ function rankKeys(notes) {
   });
   return scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
 }
-function suggest(notes, k, i, previous) {
+// Single chords keep the original numeric JSON representation.
+const slots = (bar) => (Array.isArray(bar) ? bar : [bar]);
+const pack = (values) => (values.length === 1 ? values[0] : values);
+function divideBar(bar, count) {
+  const old = slots(bar);
+  return pack(
+    Array.from(
+      { length: count },
+      (_, j) => old[Math.floor((j * old.length) / count)],
+    ),
+  );
+}
+function mapBars(bars, fn) {
+  let index = 0;
+  return bars.map((bar, i) => {
+    const values = slots(bar),
+      duration = 16 / values.length;
+    return pack(
+      values.map((c, j) => fn(c, 16 * i + j * duration, duration, index++)),
+    );
+  });
+}
+function suggest(notes, k, i, previous, duration = 16) {
   const candidates = diatonic(k);
   const score = (c) => {
     let total = c === candidates[0] ? 0.3 : 0;
     const pcs = tones(c).map((n) => n % 12);
     for (const [t, n, d] of notes) {
-      const length = Math.min(t + d, i * 16 + 16) - Math.max(t, i * 16);
+      const length = Math.min(t + d, i * 16 + duration) - Math.max(t, i * 16);
       if (length > 0)
         total +=
           length * (pcs.includes(n % 12) ? 1 : 0) * (t % 4 === 0 ? 1.5 : 1);
@@ -64,7 +86,13 @@ function suggest(notes, k, i, previous) {
 function events(p) {
   return [
     ...p.notes.map((n) => [...n, 0]),
-    ...p.chords.flatMap((c, i) => tones(c).map((n) => [16 * i, n, 16, 1])),
+    ...p.chords.flatMap((bar, i) => {
+      const values = slots(bar),
+        d = 16 / values.length;
+      return values.flatMap((c, j) =>
+        tones(c).map((n) => [16 * i + j * d, n, d, 1]),
+      );
+    }),
   ];
 }
 function encode(p) {

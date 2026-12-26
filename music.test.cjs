@@ -1,8 +1,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { encode, decode, suggest, rankKeys, diatonic } = new Function(
+const {
+  encode,
+  decode,
+  suggest,
+  rankKeys,
+  diatonic,
+  divideBar,
+  mapBars,
+  events,
+} = new Function(
   require("node:fs").readFileSync("music.js", "utf8") +
-    ";return {encode,decode,suggest,rankKeys,diatonic}",
+    ";return {encode,decode,suggest,rankKeys,diatonic,divideBar,mapBars,events}",
 )();
 test("MIDI retains notes, tempo, accompaniment and trailing silence", () => {
   const bytes = encode({
@@ -63,5 +72,44 @@ test("キー候補は長調と短調、移調、入力順に対応する", () =>
       [8, 62, 4],
     ]),
     [],
+  );
+});
+test("分割、結合、混在した小節の再生と MIDI", () => {
+  assert.deepEqual(divideBar([0, 7], 4), [0, 0, 7, 7]);
+  assert.deepEqual(divideBar([0, 5, 7, 21], 2), [0, 7]);
+  assert.equal(divideBar([0, 7], 1), 0);
+  const p = { notes: [], bpm: 100, chords: [0, [5, 7], [21, -1, 7, 0]] };
+  const expected = [
+    [0, 48, 16],
+    [16, 53, 8],
+    [24, 55, 8],
+    [32, 57, 4],
+    [40, 55, 4],
+    [44, 48, 4],
+  ];
+  assert.deepEqual(
+    events(p)
+      .filter((_, i) => i % 3 === 0)
+      .map((a) => a.slice(0, 3)),
+    expected,
+  );
+  const loaded = decode(encode(p).buffer, "test");
+  assert.equal(loaded.chords.length, 3);
+  assert.deepEqual(
+    loaded.notes,
+    events(p).map((a) => a.slice(0, 3)),
+  );
+});
+test("前半と後半のメロディから別々に提案", () => {
+  const notes = [
+    [0, 60, 4],
+    [4, 64, 4],
+    [8, 67, 4],
+    [12, 71, 2],
+    [14, 74, 2],
+  ];
+  assert.deepEqual(
+    mapBars([[-1, -1]], (_, t, d) => suggest(notes, 0, t / 16, null, d)),
+    [[0, 7]],
   );
 });

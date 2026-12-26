@@ -137,39 +137,41 @@ function popup(title, body) {
     '<br><button onclick="choice.close()">閉じる</button>';
   choice.showModal();
 }
-function choose(i) {
-  const options = diatonic(p.key);
-  popup(
-    i + 1 + " 小節目のコード",
-    "キーに合うコードを選んで試しましょう。<p>" +
-      options
-        .map(
-          (c) =>
-            '<button onclick="assign(' +
-            i +
-            "," +
-            c +
-            ')">' +
-            labelOf(c) +
-            "</button>",
-        )
-        .join("") +
-      '</p><select id="other">' +
-      Array.from(
-        { length: 36 },
-        (_, c) => '<option value="' + c + '">' + labelOf(c) + "</option>",
-      ).join("") +
-      '</select><button onclick="assign(' +
-      i +
-      ',+other.value)">指定する</button><button onclick="assign(' +
-      i +
-      ',-1)">休み</button>',
-  );
+function setCount(i, count) {
+  const bar = p.chords[i];
+  if (slots(bar).length !== count)
+    change(() => (p.chords[i] = divideBar(bar, count)));
 }
-function assign(i, c) {
-  choice.close();
-  change(() => (p.chords[i] = c));
-  tones(c).forEach((n) => sound(n, 0.75, 0.05));
+function choose(i, j) {
+  const values = slots(p.chords[i]);
+  const beat = 1 + (j * 4) / values.length;
+  popup(
+    `${i + 1} 小節目・${beat} 拍目から`,
+    `
+ キーに合うコードを選んで試しましょう。
+ <p>${diatonic(p.key)
+   .map(
+     (c) =>
+       `<button data-chord="${c}" class="${values[j] === c ? "green" : ""}">${labelOf(c)}</button>`,
+   )
+   .join("")}</p>
+ <select id="other">${Array.from({ length: 36 }, (_, c) => `<option value="${c}">${labelOf(c)}</option>`).join("")}</select>
+ <button id="custom">指定する</button><button data-chord="-1">休み</button>`,
+  );
+  function assign(c) {
+    choice.close();
+    change(() => {
+      const next = values.slice();
+      next[j] = c;
+      p.chords[i] = pack(next);
+    });
+    tones(c).forEach((n) => sound(n, 0.75, 0.05));
+  }
+  $("other").value = Math.max(0, values[j]);
+  $("custom").onclick = () => assign(+$("other").value);
+  choice
+    .querySelectorAll("[data-chord]")
+    .forEach((el) => (el.onclick = () => assign(+el.dataset.chord)));
 }
 function recommend() {
   const original = cursor;
@@ -229,13 +231,15 @@ function recommend() {
     draft = {
       ...p,
       key,
-      chords: p.chords.map((_, i) =>
+      chords: mapBars(p.chords, (_, start, duration, i) =>
         template
           ? chords[template[i % 4]]
-          : (last = suggest(p.notes, key, i, last)),
+          : (last = suggest(p.notes, key, start / 16, last, duration)),
       ),
     };
-    $("sequence").textContent = draft.chords.map(labelOf).join(" → ");
+    $("sequence").textContent = draft.chords
+      .map((bar) => slots(bar).map(labelOf).join(" → "))
+      .join(" ｜ ");
   }
   function refresh() {
     pattern.replaceChildren();
@@ -292,23 +296,21 @@ function render() {
         '" rx="1.3"/>'
       );
     }).join("");
+    const values = slots(c);
     chords.insertAdjacentHTML(
       "beforeend",
-      '<button class="card" style="--bg:' +
-        bg +
-        ";--ink:" +
-        ink +
-        '" onclick="choose(' +
-        i +
-        ')"><em>' +
-        pad(i + 1) +
-        "</em><b>" +
-        labelOf(c) +
-        "</b><span>" +
-        icon("down") +
-        '</span><svg class="wave" fill="currentColor" viewBox="0 0 96 40">' +
-        wave +
-        "</svg></button>",
+      `
+    <div class="measure" style="--bg:${bg};--ink:${ink}">
+    <div class="measure-head"><strong>${pad(i + 1)}</strong><span class="push"></span>コード数
+    ${[1, 2, 4].map((count) => `<button aria-label="${i + 1}小節目を${count}コードにする" aria-pressed="${values.length === count}" onclick="setCount(${i},${count})">${count}</button>`).join("")}</div>
+    <div class="parts count${values.length}">
+    ${values
+      .map(
+        (ch, j) => `<button class="card" onclick="choose(${i},${j})">
+    ${values.length === 1 ? `<svg class="wave" fill="currentColor" viewBox="0 0 96 40">${wave}</svg>` : `<em>${1 + (j * 4) / values.length}拍目</em>`}
+    <b>${labelOf(ch)}</b></button>`,
+      )
+      .join("")}</div></div>`,
     );
     ruler.insertAdjacentHTML(
       "beforeend",
@@ -477,7 +479,8 @@ function position() {
     pad(1 + Math.floor((cursor % 16) / 4));
   const state = playing ? "pause" : "play";
   if (play.dataset.state !== state) {
-    if (choice.open && $("listen")) $("listen").textContent = playing ? "試聴を停止" : "試聴";
+    if (choice.open && $("listen"))
+      $("listen").textContent = playing ? "試聴を停止" : "試聴";
     play.dataset.state = state;
     play.innerHTML = icon(state);
     play.setAttribute("aria-label", playing ? "一時停止" : "再生");
@@ -575,7 +578,11 @@ fileInput.onchange = async () => {
       !valid(bpm, 40, 240) ||
       !Array.isArray(chords) ||
       !valid(chords.length, 1, 64) ||
-      !chords.every((c) => valid(c, -1, 35)) ||
+      !chords.every(
+        (bar) =>
+          [1, 2, 4].includes(slots(bar).length) &&
+          slots(bar).every((c) => valid(c, -1, 35)),
+      ) ||
       !Array.isArray(notes) ||
       notes.length > 10000 ||
       !notes.every(
