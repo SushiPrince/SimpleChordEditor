@@ -504,10 +504,15 @@ function sound(n, duration, level = 0.12, part = 0) {
   o.frequency.value = 440 * 2 ** ((n - 69) / 12);
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(level, t + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + duration + 0.12);
+  // Sustain until note-off, with a shorter tail for fast passages.
+  const end = t + duration;
+  const release = Math.min(0.18, duration * 0.45);
+  g.gain.linearRampToValueAtTime(level * 0.72, t + Math.min(0.1, duration * 0.5));
+  g.gain.setValueAtTime(level * 0.72, end);
+  g.gain.exponentialRampToValueAtTime(0.0001, end + release);
   o.connect(g).connect(partGains[part]);
   o.start();
-  o.stop(t + duration + 0.13);
+  o.stop(end + release + 0.01);
   voices.add(o);
   o.onended = () => voices.delete(o);
   if (outputPort) {
@@ -762,7 +767,7 @@ function pressKey(key, id) {
   osc.type = "triangle";
   osc.frequency.value = 440 * 2 ** ((n - 69) / 12);
   gain.gain.setValueAtTime(0, ctx.currentTime);
-  gain.gain.linearRampToValueAtTime(0.13, ctx.currentTime + 0.008);
+  gain.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 0.008);
   osc.connect(gain).connect(partGains[0]);
   osc.start();
   const voice = { key, n, osc, gain };
