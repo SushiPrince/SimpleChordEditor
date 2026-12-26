@@ -168,7 +168,7 @@ function choose(i, j) {
       next[j] = c;
       p.chords[i] = pack(next);
     });
-    tones(c).forEach((n) => sound(n, 0.75, 0.05, 1));
+    tones(c).forEach((n) => sound(n, 0.75, chordLevel, 1));
   }
   $("other").value = Math.max(0, values[j]);
   $("custom").onclick = () => assign(+$("other").value);
@@ -461,6 +461,7 @@ let ctx,
   cursor = 0,
   timer;
 // Each part has a shared gain so adjustments also affect sustained notes.
+const chordLevel = 0.072;
 const partGains = [];
 function syncMix() {
   const levels = p.mix ?? [100, 100];
@@ -572,7 +573,7 @@ function start(project = p, preview = false, epoch = performance.now()) {
     if (take && metro.checked && cursor % 4 === 0) clickBeat(cursor % 16 === 0);
     for (const [t, n, d, ch] of list)
       if (t === cursor || (first && t < cursor && t + d > cursor))
-        sound(n, (t + d - cursor) * duration, ch ? 0.048 : 0.14, ch);
+        sound(n, (t + d - cursor) * duration, ch ? chordLevel : 0.14, ch);
     first = false;
     next += 1000 * duration;
     timer = setTimeout(
