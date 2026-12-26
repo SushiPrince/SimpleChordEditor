@@ -1,0 +1,47 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { encode, decode, suggest } = new Function(
+  require("node:fs").readFileSync("music.js", "utf8") +
+    ";return {encode,decode,suggest}",
+)();
+test("MIDI retains notes, tempo, accompaniment and trailing silence", () => {
+  const bytes = encode({
+    notes: [
+      [0, 72, 8],
+      [8, 72, 8],
+    ],
+    chords: [0, -1, -1],
+    bpm: 108,
+  });
+  const p = decode(bytes.buffer, "test");
+  assert.equal(p.bpm, 108);
+  assert.equal(p.chords.length, 3);
+  assert.deepEqual(
+    p.notes.sort(),
+    [
+      [0, 72, 8],
+      [8, 72, 8],
+      [0, 48, 16],
+      [0, 52, 16],
+      [0, 55, 16],
+    ].sort(),
+  );
+});
+test("suggestion follows melody across bars", () => {
+  const notes = [
+    [0, 60, 8],
+    [8, 64, 8],
+    [16, 67, 8],
+    [24, 71, 4],
+    [28, 74, 4],
+  ];
+  assert.equal(suggest(notes, 0, 0), 0);
+  assert.equal(suggest(notes, 0, 1, 0), 7);
+});
+test("reject truncated track", () =>
+  assert.throws(() =>
+    decode(
+      encode({ notes: [[0, 60, 4]], chords: [-1], bpm: 100 }).slice(0, -1)
+        .buffer,
+    ),
+  ));
