@@ -55,8 +55,12 @@
         ><output id="clock">01 : 01</output>
       </div>
       <span class="push"></span><span data-i="sound"></span
-      ><input type="range" id="vol" aria-label="音量" value="80" />
+      ><input type="range" id="vol" aria-label="全体音量" value="80" />
     </section>
+    <div class="mix" role="group" aria-label="パート別音量">
+      <label>メロディ<input aria-label="メロディ音量" type="range" data-part="0" max="150" value="100"><b>100%</b></label>
+      <label>コード<input aria-label="コード音量" type="range" data-part="1" max="150" value="100"><b>100%</b></label>
+    </div>
     <div class="row heading">
       <h2 data-i="layers">コード進行</h2>
       <button onclick="resize(-1)" title="最後の小節を削除">−</button

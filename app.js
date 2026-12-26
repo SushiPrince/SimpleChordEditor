@@ -165,7 +165,7 @@ function choose(i, j) {
       next[j] = c;
       p.chords[i] = pack(next);
     });
-    tones(c).forEach((n) => sound(n, 0.75, 0.05));
+    tones(c).forEach((n) => sound(n, 0.75, 0.05, 1));
   }
   $("other").value = Math.max(0, values[j]);
   $("custom").onclick = () => assign(+$("other").value);
@@ -257,6 +257,8 @@ function recommend() {
     button.textContent = "試聴を停止";
     start(project, true);
   }
+  listen.before(document.querySelector("main .mix").cloneNode(true));
+  syncMix();
   listen.disabled = !p.notes.length;
   listen.onclick = () => preview(listen, draft);
   const chordsOnly = $("listenChords");
@@ -264,7 +266,10 @@ function recommend() {
   $("apply").onclick = () => {
     choice.onclose = null;
     choice.close();
-    change(() => (p = draft));
+    change(() => {
+      p.key = draft.key;
+      p.chords = draft.chords;
+    });
   };
   refresh();
 }
@@ -277,6 +282,7 @@ const colors = [
 const lengthOf = () => 16 * p.chords.length;
 const step = () => +grid.value;
 function render() {
+  syncMix();
   undo.disabled = !past.length;
   redo.disabled = !future.length;
   titleInput.value = p.title;
@@ -450,11 +456,37 @@ let ctx,
   playing = false,
   cursor = 0,
   timer;
-function sound(n, duration, level = 0.12) {
+// Each part has a shared gain so adjustments also affect sustained notes.
+const partGains = [];
+function syncMix() {
+  const levels = p.mix ?? [100, 100];
+  document.querySelectorAll(".mix input").forEach((slider) => {
+    const value = levels[slider.dataset.part];
+    slider.value = value;
+    slider.nextElementSibling.textContent = value + "%";
+    slider.setAttribute("aria-valuetext", value + "%");
+  });
+  partGains.forEach((node, i) => {
+    node.gain.setTargetAtTime(levels[i] / 100, ctx.currentTime, 0.005);
+  });
+}
+document.addEventListener("input", ({ target }) => {
+  if (!target.matches(".mix input")) return;
+  p.mix ??= [100, 100];
+  p.mix[target.dataset.part] = Number(target.value);
+  syncMix();
+});
+function sound(n, duration, level = 0.12, part = 0) {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
     master.connect(ctx.destination);
+    for (const value of p.mix ?? [100, 100]) {
+      const node = ctx.createGain();
+      node.gain.value = value / 100;
+      node.connect(master);
+      partGains.push(node);
+    }
   }
   ctx.resume();
   master.gain.value = vol.value / 100;
@@ -466,7 +498,7 @@ function sound(n, duration, level = 0.12) {
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(level, t + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, t + duration + 0.12);
-  o.connect(g).connect(master);
+  o.connect(g).connect(partGains[part]);
   o.start();
   o.stop(t + duration + 0.13);
   voices.add(o);
@@ -524,7 +556,7 @@ function start(project = p, preview = false) {
     position();
     for (const [t, n, d, ch] of list)
       if (t === cursor || (first && t < cursor && t + d > cursor))
-        sound(n, (t + d - cursor) * duration, ch ? 0.048 : 0.14);
+        sound(n, (t + d - cursor) * duration, ch ? 0.048 : 0.14, ch);
     first = false;
     next += 1000 * duration;
     timer = setTimeout(
@@ -584,6 +616,9 @@ fileInput.onchange = async () => {
     const { key, title, bpm, chords, notes } = project;
     if (
       typeof title !== "string" ||
+      (project.mix !== undefined &&
+        (!Array.isArray(project.mix) || project.mix.length !== 2 ||
+          !project.mix.every((value) => valid(value, 0, 150)))) ||
       !valid(key, 0, 23) ||
       !valid(bpm, 40, 240) ||
       !Array.isArray(chords) ||
