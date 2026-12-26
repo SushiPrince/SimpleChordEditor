@@ -184,7 +184,7 @@ function recommend() {
         ? "音の長さ・拍・曲の最後の音から推定しました。候補を聴き比べてみましょう。"
         : "異なる音名を3つ以上使うとキーを推定できます。今は選択中のキーで提案します。") +
       "</p>" +
-      '<label>キー<select id="candidate"></select></label><p></p><label>進行<select id="pattern"></select></label><p id="sequence"></p><button id="listen">試聴</button><button class="green" id="apply">キーと進行を反映</button>',
+      '<label>キー<select id="candidate"></select></label><p></p><label>進行<select id="pattern"></select></label><p id="sequence"></p><button id="listen">メロディ付き試聴</button><button id="listenChords">コードのみ試聴</button><br><button class="green" id="apply">キーと進行を反映</button>',
   );
   const candidate = $("candidate"),
     pattern = $("pattern"),
@@ -249,11 +249,18 @@ function recommend() {
     update();
   }
   candidate.onchange = pattern.onchange = update;
-  listen.onclick = () => {
-    if (playing) return resetPreview();
+  function preview(button, project) {
+    if (button === previewButton) return resetPreview();
     stopPlay();
-    start(draft, true);
-  };
+    previewButton = button;
+    button.dataset.label = button.textContent;
+    button.textContent = "試聴を停止";
+    start(project, true);
+  }
+  listen.disabled = !p.notes.length;
+  listen.onclick = () => preview(listen, draft);
+  const chordsOnly = $("listenChords");
+  chordsOnly.onclick = () => preview(chordsOnly, { ...draft, notes: [] });
   $("apply").onclick = () => {
     choice.onclose = null;
     choice.close();
@@ -439,6 +446,7 @@ let ctx,
   voices = new Set(),
   outputPort,
   inputPort,
+  previewButton = null,
   playing = false,
   cursor = 0,
   timer;
@@ -479,8 +487,6 @@ function position() {
     pad(1 + Math.floor((cursor % 16) / 4));
   const state = playing ? "pause" : "play";
   if (play.dataset.state !== state) {
-    if (choice.open && $("listen"))
-      $("listen").textContent = playing ? "試聴を停止" : "試聴";
     play.dataset.state = state;
     play.innerHTML = icon(state);
     play.setAttribute("aria-label", playing ? "一時停止" : "再生");
@@ -488,6 +494,10 @@ function position() {
 }
 function stopPlay(reset = true) {
   clearTimeout(timer);
+  if (previewButton) {
+    previewButton.textContent = previewButton.dataset.label;
+    previewButton = null;
+  }
   playing = false;
   if (reset) cursor = 0;
   voices.forEach((o) => o.stop());
