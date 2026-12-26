@@ -60,11 +60,14 @@ let p = {
 };
 const past = [],
   future = [];
-function before() {
-  stopPlay();
+function rememberProject() {
   past.push(structuredClone(p));
   if (past.length > 80) past.shift();
   future.length = 0;
+}
+function before() {
+  stopPlay();
+  rememberProject();
 }
 function change(fn) {
   before();
@@ -282,6 +285,7 @@ const colors = [
 const lengthOf = () => 16 * p.chords.length;
 const step = () => +grid.value;
 function render() {
+  takeStatus.textContent = "演奏のみ";
   syncMix();
   undo.disabled = !past.length;
   redo.disabled = !future.length;
@@ -476,7 +480,7 @@ document.addEventListener("input", ({ target }) => {
   p.mix[target.dataset.part] = Number(target.value);
   syncMix();
 });
-function sound(n, duration, level = 0.12, part = 0) {
+function ensureAudio() {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
@@ -490,6 +494,9 @@ function sound(n, duration, level = 0.12, part = 0) {
   }
   ctx.resume();
   master.gain.value = vol.value / 100;
+}
+function sound(n, duration, level = 0.12, part = 0) {
+  ensureAudio();
   const o = ctx.createOscillator(),
     g = ctx.createGain(),
     t = ctx.currentTime;
@@ -512,6 +519,7 @@ vol.oninput = () => {
   if (master) master.gain.value = vol.value / 100;
 };
 function position() {
+  if (take && take.started) updateRecording();
   line.style.left = "calc(70px + (100% - 70px) * " + cursor / lengthOf() + ")";
   clock.textContent =
     pad(1 + Math.floor(cursor / 16)) +
@@ -519,6 +527,7 @@ function position() {
     pad(1 + Math.floor((cursor % 16) / 4));
   const state = playing ? "pause" : "play";
   if (play.dataset.state !== state) {
+    audition.textContent = playing ? "Ⅱ 休止" : "▶ 再生";
     play.dataset.state = state;
     play.innerHTML = icon(state);
     play.setAttribute("aria-label", playing ? "一時停止" : "再生");
@@ -526,6 +535,7 @@ function position() {
 }
 function stopPlay(reset = true) {
   clearTimeout(timer);
+  if (take) finishTake();
   if (previewButton) {
     previewButton.textContent = previewButton.dataset.label;
     previewButton = null;
@@ -546,14 +556,15 @@ function seek(t) {
   position();
   if (resume) start();
 }
-function start(project = p, preview = false) {
+function start(project = p, preview = false, epoch = performance.now()) {
   playing = true;
   const list = events(project),
     duration = 15 / p.bpm;
-  let next = performance.now(),
+  let next = epoch,
     first = true;
   function tick() {
     position();
+    if (take && metro.checked && cursor % 4 === 0) clickBeat(cursor % 16 === 0);
     for (const [t, n, d, ch] of list)
       if (t === cursor || (first && t < cursor && t + d > cursor))
         sound(n, (t + d - cursor) * duration, ch ? 0.048 : 0.14, ch);
@@ -562,7 +573,8 @@ function start(project = p, preview = false) {
     timer = setTimeout(
       () => {
         if (++cursor >= lengthOf()) {
-          if (preview || !loop.classList.contains("active")) return stopPlay();
+          if (take || preview || !loop.classList.contains("active"))
+            return stopPlay();
           cursor = 0;
         }
         tick();
@@ -575,11 +587,19 @@ function start(project = p, preview = false) {
 play.onclick = () => (playing ? stopPlay(false) : start());
 loop.onclick = () => loop.classList.toggle("active");
 document.onkeydown = (e) => {
+  if (take) {
+    if (e.code === "Space" || e.code === "Escape") {
+      e.preventDefault();
+      if (!e.repeat) stopPlay();
+    }
+    return;
+  }
   if (
     document.querySelector("dialog[open]") ||
     ["INPUT", "SELECT"].includes(e.target.tagName)
   )
     return;
+  if (e.target.closest("#studio") && e.target.tagName === "BUTTON") return;
   if (e.code === "Space") {
     e.preventDefault();
     if (!e.repeat) play.click();
@@ -617,7 +637,8 @@ fileInput.onchange = async () => {
     if (
       typeof title !== "string" ||
       (project.mix !== undefined &&
-        (!Array.isArray(project.mix) || project.mix.length !== 2 ||
+        (!Array.isArray(project.mix) ||
+          project.mix.length !== 2 ||
           !project.mix.every((value) => valid(value, 0, 150)))) ||
       !valid(key, 0, 23) ||
       !valid(bpm, 40, 240) ||
@@ -675,6 +696,7 @@ async function connect() {
         if (inputPort)
           inputPort.onmidimessage = ({ data: [status, n, v] }) => {
             if (status >> 4 !== 9 || !v) return;
+            if (take) return;
             if (playing) return sound(n, 0.3);
             const t = cursor;
             change(() =>
@@ -692,5 +714,215 @@ async function connect() {
       "MIDI にアクセスできません。対応ブラウザで接続許可を確認してください。";
   }
 }
+
+// The live keyboard has independent voices so backing playback can start
+// and stop without retriggering a held key.
+const held = new Map();
+const compactKeys = matchMedia("(max-width:760px)");
+let octaveNumber = 4,
+  take = null;
+function buildKeyboard() {
+  releaseAll();
+  const whiteCount = compactKeys.matches ? 8 : 15;
+  keyboard.replaceChildren();
+  octave.textContent = "C" + octaveNumber;
+  lower.disabled = octaveNumber === 0;
+  higher.disabled = octaveNumber === 7;
+  let white = 0;
+  for (let n = 12 * (octaveNumber + 1); white < whiteCount; n++) {
+    const key = document.createElement("button");
+    key.dataset.note = n;
+    key.setAttribute("aria-label", pitch(n));
+    if (names[n % 12].includes("#")) {
+      key.className = "sharp";
+      key.style.left = (100 * white) / whiteCount + "%";
+    } else {
+      key.textContent = pitch(n);
+      white++;
+    }
+    keyboard.append(key);
+  }
+}
+lower.onclick = () => {
+  octaveNumber--;
+  buildKeyboard();
+};
+higher.onclick = () => {
+  octaveNumber++;
+  buildKeyboard();
+};
+compactKeys.onchange = buildKeyboard;
+keyboard.oncontextmenu = (e) => e.preventDefault();
+function pressKey(key, id) {
+  if (held.has(id)) return;
+  ensureAudio();
+  const n = Number(key.dataset.note);
+  const osc = ctx.createOscillator(),
+    gain = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.value = 440 * 2 ** ((n - 69) / 12);
+  gain.gain.setValueAtTime(0, ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.13, ctx.currentTime + 0.008);
+  osc.connect(gain).connect(partGains[0]);
+  osc.start();
+  const voice = { key, n, osc, gain };
+  held.set(id, voice);
+  key.classList.add("pressed");
+  if (take?.started) beginNote(voice);
+}
+function releaseKey(id) {
+  const v = held.get(id);
+  if (!v) return;
+  held.delete(id);
+  if (![...held.values()].some((other) => other.key === v.key))
+    v.key.classList.remove("pressed");
+  const now = ctx.currentTime;
+  v.gain.gain.cancelScheduledValues(now);
+  v.gain.gain.setTargetAtTime(0, now, 0.012);
+  v.osc.stop(now + 0.08);
+  if (v.el) {
+    const note = drawLive(v);
+    take.notes.push(note);
+  }
+}
+function releaseAll() {
+  for (const id of held.keys()) releaseKey(id);
+}
+keyboard.onpointerdown = (e) => {
+  if (e.button !== 0 || !e.target.dataset.note) return;
+  e.preventDefault();
+  e.target.setPointerCapture(e.pointerId);
+  pressKey(e.target, e.pointerId);
+};
+keyboard.onpointerup =
+  keyboard.onpointercancel =
+  keyboard.onlostpointercapture =
+    (e) => releaseKey(e.pointerId);
+keyboard.onkeydown = (e) => {
+  if (e.code !== "Space" && e.code !== "Enter") return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!e.repeat) pressKey(e.target, e.code);
+};
+keyboard.onkeyup = (e) => releaseKey(e.code);
+keyboard.onfocusout = () => {
+  releaseKey("Space");
+  releaseKey("Enter");
+};
+function clickBeat(accent) {
+  const o = ctx.createOscillator(),
+    g = ctx.createGain();
+  o.frequency.value = accent ? 1350 : 900;
+  g.gain.setValueAtTime(0.13, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.065);
+  o.connect(g).connect(master);
+  o.start();
+  o.stop(ctx.currentTime + 0.07);
+}
+function beginNote(v) {
+  if (take.notes.length + p.notes.length + held.size > 10000) return;
+  v.down = performance.now() - take.epoch;
+  v.el = document.createElement("div");
+  v.el.className = "note live";
+  v.el.textContent = pitch(v.n);
+  roll.append(v.el);
+  drawLive(v);
+  const top = (127 - v.n) * 26;
+  const pane = $("scroll");
+  if (top < pane.scrollTop || top + 60 > pane.scrollTop + pane.clientHeight)
+    pane.scrollTop = top - pane.clientHeight / 2;
+}
+function drawLive(v) {
+  const note = recordedNote(v.n, v.down, performance.now() - take.epoch, take);
+  const [t, n, d] = note;
+  v.el.style.cssText = `top:${(127 - n) * 26 + 1}px;left:${(100 * t) / take.end}%;width:calc(${(100 * d) / take.end}% - 2px)`;
+  return note;
+}
+function updateRecording() {
+  for (const v of held.values()) if (v.el) drawLive(v);
+  if (cursor % 4 === 0 || cursor === take.origin)
+    takeStatus.textContent =
+      "録音中 " +
+      (1 + Math.floor(cursor / 16)) +
+      "・" +
+      (1 + Math.floor((cursor % 16) / 4));
+  const pane = $("scroll"),
+    x = (cursor * roll.clientWidth) / take.end;
+  if (x < pane.scrollLeft || x > pane.scrollLeft + pane.clientWidth - 100)
+    pane.scrollLeft = x;
+}
+const lockedDuringTake = document.querySelectorAll(
+  "header, #hero, #transport, .heading, #chords, .toolbar, #scroll, #leadIn, #latency, #snap, #audition, #rewind",
+);
+function recordingMode(active) {
+  for (const el of lockedDuringTake) el.inert = active;
+  audition.hidden = rewind.hidden = active;
+  record.setAttribute("aria-pressed", active);
+  record.textContent = active ? "■ 停止" : "● 録音";
+}
+function startTake() {
+  stopPlay(false);
+  ensureAudio();
+  const grid = +snap.value,
+    unitMs = 15000 / p.bpm;
+  const count = leadIn.checked ? 4 : 0;
+  const origin = Math.floor(cursor / grid) * grid;
+  take = {
+    grid,
+    unitMs,
+    origin,
+    end: lengthOf(),
+    offset: clamp(+latency.value, -300, 300),
+    notes: [],
+    epoch: performance.now() + count * 4 * unitMs,
+  };
+  latency.value = take.offset;
+  recordingMode(true);
+  cursor = origin;
+  position();
+  function countDown(left) {
+    if (left === 0) {
+      take.started = true;
+      for (const v of held.values()) beginNote(v);
+      start(p, false, take.epoch);
+      return;
+    }
+    takeStatus.textContent = "あと " + left + " 拍";
+    clickBeat(left === 4);
+    timer = setTimeout(
+      () => countDown(left - 1),
+      Math.max(0, take.epoch - (left - 1) * 4 * unitMs - performance.now()),
+    );
+  }
+  countDown(count);
+}
+function finishTake() {
+  releaseAll();
+  const notes = take.notes;
+  take = null;
+  recordingMode(false);
+  if (notes.length) {
+    rememberProject();
+    p.notes.push(...notes);
+    undo.disabled = false;
+    redo.disabled = true;
+    paint();
+  }
+  takeStatus.textContent = notes.length
+    ? notes.length + "音を追加"
+    : "録音なし";
+}
+record.onclick = () => (take ? stopPlay() : startTake());
+audition.onclick = () => play.click();
+rewind.onclick = () => stopPlay();
+function interruptTake() {
+  if (take) stopPlay();
+  releaseAll();
+}
+window.addEventListener("blur", interruptTake);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) interruptTake();
+});
+buildKeyboard();
 render();
 $("scroll").scrollTop = 54 * 26;

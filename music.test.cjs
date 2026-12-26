@@ -9,9 +9,10 @@ const {
   divideBar,
   mapBars,
   events,
+  recordedNote,
 } = new Function(
   require("node:fs").readFileSync("music.js", "utf8") +
-    ";return {encode,decode,suggest,rankKeys,diatonic,divideBar,mapBars,events}",
+    ";return {encode,decode,suggest,rankKeys,diatonic,divideBar,mapBars,events,recordedNote}",
 )();
 test("MIDI retains notes, tempo, accompaniment and trailing silence", () => {
   const bytes = encode({
@@ -112,4 +113,30 @@ test("前半と後半のメロディから別々に提案", () => {
     mapBars([[-1, -1]], (_, t, d) => suggest(notes, 0, t / 16, null, d)),
     [[0, 7]],
   );
+});
+
+test("録音開始位置、テンポ、入力遅延を考慮して打鍵と離鍵を補正", () => {
+  const settings = { origin: 16, end: 32, unitMs: 125, grid: 1, offset: 80 };
+  assert.deepEqual(recordedNote(60, 80, 580, settings), [16, 60, 4]);
+  assert.deepEqual(
+    recordedNote(61, 80, 580, { ...settings, offset: 0 }),
+    [17, 61, 4],
+  );
+  assert.deepEqual(recordedNote(62, 20, 40, settings), [16, 62, 1]);
+  assert.deepEqual(
+    recordedNote(63, 1999, 3200, { ...settings, grid: 2 }),
+    [30, 63, 2],
+  );
+});
+test("同時録音した和音と長さを MIDI に書き出す", () => {
+  const settings = { origin: 0, end: 16, unitMs: 100, grid: 2, offset: 0 };
+  const notes = [60, 64, 67].map((n, i) =>
+    recordedNote(n, 177, 600 + i * 200, settings),
+  );
+  const project = { notes, chords: [-1], bpm: 150 };
+  assert.deepEqual(decode(encode(project).buffer, "take").notes, [
+    [2, 60, 4],
+    [2, 64, 6],
+    [2, 67, 8],
+  ]);
 });

@@ -58,8 +58,24 @@
       ><input type="range" id="vol" aria-label="全体音量" value="80" />
     </section>
     <div class="mix" role="group" aria-label="パート別音量">
-      <label>メロディ<input aria-label="メロディ音量" type="range" data-part="0" max="150" value="100"><b>100%</b></label>
-      <label>コード<input aria-label="コード音量" type="range" data-part="1" max="150" value="100"><b>100%</b></label>
+      <label
+        >メロディ<input
+          aria-label="メロディ音量"
+          type="range"
+          data-part="0"
+          max="150"
+          value="100"
+        /><b>100%</b></label
+      >
+      <label
+        >コード<input
+          aria-label="コード音量"
+          type="range"
+          data-part="1"
+          max="150"
+          value="100"
+        /><b>100%</b></label
+      >
     </div>
     <div class="row heading">
       <h2 data-i="layers">コード進行</h2>
@@ -97,6 +113,44 @@
           <div id="line"></div>
         </div>
       </div>
+      <div id="studio">
+        <div class="row deck">
+          <button id="record" aria-pressed="false">● 録音</button>
+          <button id="audition" title="再生 / 一時停止">▶ 再生</button>
+          <button id="rewind" data-i="back" aria-label="先頭へ"></button>
+          <span id="takeStatus" role="status">演奏のみ</span>
+          <span class="push"></span>
+          <button id="lower" aria-label="1オクターブ下げる">−</button>
+          <b id="octave"></b>
+          <button id="higher" aria-label="1オクターブ上げる">＋</button>
+        </div>
+        <div id="keyboard" aria-label="演奏用鍵盤"></div>
+        <div class="row options">
+          <label
+            ><input id="leadIn" type="checkbox" checked />4拍カウント</label
+          >
+          <label
+            ><input id="metro" type="checkbox" checked />メトロノーム</label
+          >
+          <label
+            >自動補正<select id="snap">
+              <option value="1">1/16</option>
+              <option value="2">1/8</option>
+              <option value="4">1/4</option>
+            </select></label
+          >
+          <label
+            >遅延補正<input
+              id="latency"
+              type="number"
+              value="0"
+              min="-300"
+              max="300"
+              step="10"
+            />ms</label
+          >
+        </div>
+      </div>
       <footer>
         クリックで音を追加　・　ドラッグで移動　・　右端で長さを変更　・　右クリックで削除
       </footer>
@@ -106,6 +160,12 @@
   <dialog id="choice"></dialog>
   <dialog id="help">
     <h2>はじめての作曲</h2>
+    <p>
+      下の鍵盤は自由に演奏できます。小節番号で開始位置を選び、録音を押してください。カウント後から停止または曲末まで、既存の音に重ねて録音します。録音を一度に取り消すには「元に戻す」を押します。
+    </p>
+    <p>
+      自動補正は音の位置と長さをそろえます。演奏が遅れて記録される場合は遅延補正をプラスにします。
+    </p>
     <p>
       ▶ でサンプルを聴いてみましょう。BPM
       を下げるとゆっくりになります。スペースキーでも再生できます。

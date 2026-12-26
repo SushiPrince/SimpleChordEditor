@@ -571,3 +571,147 @@ dialog .mix {
     flex-direction: column;
   }
 }
+
+#studio {
+  padding: 12px 16px;
+  background: #f5faf8;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.deck button {
+  background: white;
+  border: 1px solid #dbe7e3;
+}
+#record {
+  color: #bc3447;
+  background: #ffe7eb;
+  border-color: #ffcfd7;
+}
+#record[aria-pressed="true"] {
+  color: white;
+  background: #c0374c;
+}
+#takeStatus {
+  font-size: 13px;
+  color: #187663;
+  font-weight: bold;
+}
+#octave {
+  font-size: 13px;
+}
+#keyboard {
+  position: relative;
+  display: flex;
+  height: clamp(100px, 19dvh, 165px);
+  margin: 10px 0;
+  border: 4px solid #263d3b;
+  background: #263d3b;
+  border-radius: 10px;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#keyboard button {
+  flex: 1;
+  height: 100%;
+  padding: 0 0 10px;
+  align-items: end;
+  background: linear-gradient(#e3ebe9, white 28%);
+  border: 1px solid #a9b9b7;
+  border-radius: 0 0 6px 6px;
+  box-shadow: inset 0 -5px #dce5e2;
+  color: #647974;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#keyboard .sharp {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  width: 4.3%;
+  height: 61%;
+  z-index: 1;
+  background: linear-gradient(#172927, #354b49);
+  border-color: #142522;
+  box-shadow: inset 0 -6px #142522;
+}
+#keyboard button.pressed {
+  background: #61daba;
+  color: #104434;
+  box-shadow: inset 0 -3px #2f9f86;
+}
+.options {
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  font-size: 13px;
+}
+.options label {
+  gap: 4px;
+}
+.options input {
+  accent-color: var(--green);
+}
+.options select,
+#latency {
+  background: white;
+  border: 1px solid #d8e5df;
+  height: 32px;
+  border-radius: 7px;
+  padding: 4px;
+}
+#latency {
+  width: 62px;
+}
+.note.live {
+  background: #dd596a;
+  border-color: #bd374d;
+  pointer-events: none;
+}
+#studio button {
+  touch-action: manipulation;
+}
+@media (max-width: 760px) {
+  #studio {
+    padding: 10px 6px;
+  }
+  .deck {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .deck button {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .options {
+    justify-content: space-around;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #takeStatus {
+    font-size: 11px;
+  }
+  #keyboard .sharp {
+    width: 7.8%;
+  }
+  #keyboard button {
+    font-size: 11px;
+  }
+  #scroll {
+    height: clamp(170px, 40dvh, 360px);
+  }
+}
+@media (max-height: 480px) {
+  #scroll {
+    height: 125px;
+  }
+  #keyboard {
+    height: 90px;
+    margin: 4px 0;
+  }
+}
+.deck [hidden] {
+  display: none;
+}
+.deck [inert],
+.options [inert] {
+  opacity: 0.55;
+}

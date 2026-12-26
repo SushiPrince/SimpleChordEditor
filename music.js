@@ -215,3 +215,13 @@ function decode(buffer, title) {
     ).fill(-1),
   };
 }
+
+// Positions and durations use the same sixteenth-note units as the roll.
+function recordedNote(pitch, down, up, take) {
+  const { origin, end, unitMs, grid, offset } = take;
+  const snapTime = (ms) =>
+    Math.round((origin + (ms - offset) / unitMs) / grid) * grid;
+  const start = Math.max(origin, Math.min(end - grid, snapTime(down)));
+  const finish = Math.min(end, Math.max(start + grid, snapTime(up)));
+  return [start, pitch, finish - start];
+}
