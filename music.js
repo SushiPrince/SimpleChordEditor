@@ -10,7 +10,42 @@ const labelOf = (c) =>
   c === -1 ? "休み" : names[c % 12] + ["", "m", "dim"][Math.floor(c / 12)];
 const tones = (c) =>
   c === -1 ? [] : intervals[Math.floor(c / 12)].map((x) => 48 + (c % 12) + x);
-const diatonic = (k) => degrees.map((c) => c - (c % 12) + ((c + k) % 12));
+// Keys 0–11 retain the original project format. 12–23 are natural minors.
+const keyName = (k) => names[k % 12] + (k < 12 ? " メジャー" : " マイナー");
+const relativeMajor = (k) => (k < 12 ? k : (k + 3) % 12);
+const inKey = (n, k) => scale.includes((n - relativeMajor(k) + 12) % 12);
+function diatonic(k) {
+  const chords = degrees.map(
+    (c) => c - (c % 12) + ((c + relativeMajor(k)) % 12),
+  );
+  return k < 12 ? chords : chords.slice(5).concat(chords.slice(0, 5));
+}
+function rankKeys(notes) {
+  const pitches = Array(12).fill(0);
+  let end = 0;
+  for (const [t, n, d] of notes) {
+    pitches[n % 12] += d * (t % 4 === 0 ? 1.25 : 1);
+    end = Math.max(end, t + d);
+  }
+  if (pitches.filter(Boolean).length < 3) return [];
+  const endings = new Set(
+    notes.filter(([t, n, d]) => t + d === end).map((a) => a[1] % 12),
+  );
+  const weight = pitches.reduce((a, b) => a + b, 0);
+  const scores = Array.from({ length: 24 }, (_, k) => {
+    const root = k % 12;
+    const fit = pitches.reduce((sum, w, n) => sum + (inKey(n, k) ? w : 0), 0);
+    const triad = tones(diatonic(k)[0]).reduce(
+      (sum, n) => sum + pitches[n % 12],
+      0,
+    );
+    return (
+      (fit + 0.22 * triad + 0.18 * pitches[root]) / weight +
+      (endings.has(root) ? 0.16 : 0)
+    );
+  });
+  return scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a]);
+}
 function suggest(notes, k, i, previous) {
   const candidates = diatonic(k);
   const score = (c) => {

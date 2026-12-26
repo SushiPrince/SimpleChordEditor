@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { encode, decode, suggest } = new Function(
+const { encode, decode, suggest, rankKeys, diatonic } = new Function(
   require("node:fs").readFileSync("music.js", "utf8") +
-    ";return {encode,decode,suggest}",
+    ";return {encode,decode,suggest,rankKeys,diatonic}",
 )();
 test("MIDI retains notes, tempo, accompaniment and trailing silence", () => {
   const bytes = encode({
@@ -45,3 +45,23 @@ test("reject truncated track", () =>
         .buffer,
     ),
   ));
+test("キー候補は長調と短調、移調、入力順に対応する", () => {
+  for (let k = 0; k < 12; k++) {
+    for (const [melody, mode] of [
+      [[60, 64, 67, 65, 62, 71, 60], 0],
+      [[60, 63, 67, 68, 65, 62, 60], 12],
+    ]) {
+      const notes = melody.map((n, i) => [4 * i, n + k, 4]);
+      assert.equal(rankKeys(notes.reverse())[0], k + mode);
+    }
+  }
+  assert.deepEqual(diatonic(21), [21, 35, 0, 14, 16, 5, 7]);
+  assert.deepEqual(
+    rankKeys([
+      [0, 60, 4],
+      [4, 72, 4],
+      [8, 62, 4],
+    ]),
+    [],
+  );
+});

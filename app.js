@@ -113,7 +113,7 @@ function resize(dir) {
 function clearNotes() {
   if (confirm("メロディをすべて消しますか？")) change(() => (p.notes = []));
 }
-names.forEach((n, i) => keyPick.add(new Option(n + " メジャー", i)));
+for (let i = 0; i < 24; i++) keyPick.add(new Option(keyName(i), i));
 keyPick.onchange = () => change(() => (p.key = +keyPick.value));
 tempo.onchange = () =>
   change(() => (p.bpm = clamp(Math.round(+tempo.value), 40, 240)));
@@ -172,36 +172,90 @@ function assign(i, c) {
   tones(c).forEach((n) => sound(n, 0.75, 0.05));
 }
 function recommend() {
-  let last;
-  const result = p.chords.map(
-    (_, i) => (last = suggest(p.notes, p.key, i, last)),
-  );
+  const original = cursor;
+  stopPlay(false);
+  const ranked = rankKeys(p.notes).slice(0, 3);
   popup(
     "おすすめのコード進行",
-    "長く鳴る音や拍の頭の音に合うコードを優先します。下の進行を押すと曲に反映します。",
+    "<p>" +
+      (ranked.length
+        ? "音の長さ・拍・曲の最後の音から推定しました。候補を聴き比べてみましょう。"
+        : "異なる音名を3つ以上使うとキーを推定できます。今は選択中のキーで提案します。") +
+      "</p>" +
+      '<label>キー<select id="candidate"></select></label><p></p><label>進行<select id="pattern"></select></label><p id="sequence"></p><button id="listen">試聴</button><button class="green" id="apply">キーと進行を反映</button>',
   );
-  const list = [
-    result,
-    ...[
-      [0, 4, 5, 3],
-      [3, 4, 2, 5],
-      [5, 3, 0, 4],
-    ].map((seq) => result.map((_, i) => diatonic(p.key)[seq[i % 4]])),
-  ];
-  list.forEach((seq, i) => {
-    const b = document.createElement("button");
-    b.textContent =
-      ["メロディ重視", "明るい", "切ない", "穏やか"][i] +
-      "　" +
-      seq.slice(0, 4).map(labelOf).join(" → ") +
-      (seq.length > 4 ? " …" : "");
-    if (!i) b.className = "green";
-    b.onclick = () => {
-      choice.close();
-      change(() => (p.chords = seq));
+  const candidate = $("candidate"),
+    pattern = $("pattern"),
+    listen = $("listen");
+  for (const k of new Set([...ranked, p.key])) {
+    const rank = ranked.indexOf(k);
+    candidate.add(
+      new Option(
+        (rank >= 0 ? "候補" + (rank + 1) + "　" : "") +
+          keyName(k) +
+          (k === p.key ? "（現在）" : ""),
+        k,
+      ),
+    );
+  }
+  function resetPreview() {
+    stopPlay();
+    cursor = original;
+    position();
+  }
+  choice.onclose = () => {
+    choice.onclose = null;
+    resetPreview();
+  };
+  let draft;
+  function update() {
+    resetPreview();
+    const key = +candidate.value,
+      chords = diatonic(key);
+    const presets =
+      key < 12
+        ? [
+            [0, 4, 5, 3],
+            [3, 4, 2, 5],
+            [5, 3, 0, 4],
+          ]
+        : [
+            [2, 6, 0, 5],
+            [0, 5, 2, 6],
+            [5, 6, 4, 0],
+          ];
+    let last;
+    const template = presets[pattern.selectedIndex - (p.notes.length ? 1 : 0)];
+    draft = {
+      ...p,
+      key,
+      chords: p.chords.map((_, i) =>
+        template
+          ? chords[template[i % 4]]
+          : (last = suggest(p.notes, key, i, last)),
+      ),
     };
-    choice.insertBefore(b, choice.querySelector("br"));
-  });
+    $("sequence").textContent = draft.chords.map(labelOf).join(" → ");
+  }
+  function refresh() {
+    pattern.replaceChildren();
+    if (p.notes.length) pattern.add(new Option("メロディ重視"));
+    for (const mood of ["明るい", "切ない", "穏やか"])
+      pattern.add(new Option(mood));
+    update();
+  }
+  candidate.onchange = pattern.onchange = update;
+  listen.onclick = () => {
+    if (playing) return resetPreview();
+    stopPlay();
+    start(draft, true);
+  };
+  $("apply").onclick = () => {
+    choice.onclose = null;
+    choice.close();
+    change(() => (p = draft));
+  };
+  refresh();
 }
 const colors = [
   ["#cff1e5", "#116e59"],
@@ -279,9 +333,7 @@ function render() {
     );
     roll.insertAdjacentHTML(
       "beforeend",
-      '<div class="lane ' +
-        (scale.includes((n - p.key + 12) % 12) ? "" : "off") +
-        '"></div>',
+      '<div class="lane ' + (inKey(n, p.key) ? "" : "off") + '"></div>',
     );
   }
   paint();
@@ -423,7 +475,13 @@ function position() {
     pad(1 + Math.floor(cursor / 16)) +
     " : " +
     pad(1 + Math.floor((cursor % 16) / 4));
-  play.innerHTML = icon(playing ? "pause" : "play");
+  const state = playing ? "pause" : "play";
+  if (play.dataset.state !== state) {
+    if (choice.open && $("listen")) $("listen").textContent = playing ? "試聴を停止" : "試聴";
+    play.dataset.state = state;
+    play.innerHTML = icon(state);
+    play.setAttribute("aria-label", playing ? "一時停止" : "再生");
+  }
 }
 function stopPlay(reset = true) {
   clearTimeout(timer);
@@ -443,9 +501,9 @@ function seek(t) {
   position();
   if (resume) start();
 }
-function start() {
+function start(project = p, preview = false) {
   playing = true;
-  const list = events(p),
+  const list = events(project),
     duration = 15 / p.bpm;
   let next = performance.now(),
     first = true;
@@ -459,7 +517,7 @@ function start() {
     timer = setTimeout(
       () => {
         if (++cursor >= lengthOf()) {
-          if (!loop.classList.contains("active")) return stopPlay();
+          if (preview || !loop.classList.contains("active")) return stopPlay();
           cursor = 0;
         }
         tick();
@@ -513,7 +571,7 @@ fileInput.onchange = async () => {
     const { key, title, bpm, chords, notes } = project;
     if (
       typeof title !== "string" ||
-      !valid(key, 0, 11) ||
+      !valid(key, 0, 23) ||
       !valid(bpm, 40, 240) ||
       !Array.isArray(chords) ||
       !valid(chords.length, 1, 64) ||
